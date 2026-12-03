@@ -459,61 +459,111 @@ function updateCounterAndTrophies() {
    Weather
    ========================================================================== */
 
-async function getSummitWeather(lat, lon) {
-  const cacheKey = `${lat},${lon}`;
-  if (WEATHER_CACHE.has(cacheKey)) return WEATHER_CACHE.get(cacheKey);
-  const parameters = new URLSearchParams({ latitude: String(lat), longitude: String(lon), daily: 'temperature_2m_max,precipitation_sum,windspeed_10m_max', timezone: 'Europe/Dublin' });
+async function getSummitWeather(lat, lon, elevation) {
+  const cacheKey = `${lat},${lon},${elevation ?? ''}`;
+
+  if (WEATHER_CACHE.has(cacheKey)) {
+    return WEATHER_CACHE.get(cacheKey);
+  }
+
+  const parameters = new URLSearchParams({
+    latitude: String(lat),
+    longitude: String(lon),
+    elevation: String(elevation),
+    daily:
+      'weather_code,temperature_2m_max,temperature_2m_min,' +
+      'apparent_temperature_max,precipitation_sum,precipitation_hours,' +
+      'precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max',
+    hourly:
+      'temperature_2m,apparent_temperature,precipitation,' +
+      'precipitation_probability,weather_code,cloud_cover,' +
+      'wind_speed_10m,wind_gusts_10m',
+    current:
+      'temperature_2m,apparent_temperature,precipitation,weather_code,' +
+      'cloud_cover,wind_speed_10m,wind_gusts_10m',
+    forecast_days: '7',
+    timezone: 'Europe/Dublin',
+    temperature_unit: 'celsius',
+    wind_speed_unit: 'kmh',
+    precipitation_unit: 'mm'
+  });
 
   const request = (async () => {
-    const response = await fetch(`https://api.open-meteo.com/v1/forecast?${parameters}`);
-    if (!response.ok) throw new Error(`Weather API returned ${response.status}`);
+    const response = await fetch(
+      `https://api.open-meteo.com/v1/forecast?${parameters}`
+    );
+
+    if (!response.ok) {
+      throw new Error(`Weather API returned ${response.status}`);
+    }
+
     const data = await response.json();
-    if (data.error) throw new Error(data.reason || 'Weather API error');
-    if (!data.daily || !Array.isArray(data.daily.time) || !Array.isArray(data.daily.temperature_2m_max) || !Array.isArray(data.daily.precipitation_sum) || !Array.isArray(data.daily.windspeed_10m_max)) throw new Error('Weather response is incomplete');
+
+    if (data.error) {
+      throw new Error(data.reason || 'Weather API error');
+    }
+
+    if (!data.daily?.time || !data.current) {
+      throw new Error('Weather response is incomplete');
+    }
+
     return data;
   })();
 
   WEATHER_CACHE.set(cacheKey, request);
-  try { return await request; }
-  catch (error) { WEATHER_CACHE.delete(cacheKey); throw error; }
+
+  try {
+    return await request;
+  } catch (error) {
+    WEATHER_CACHE.delete(cacheKey);
+    throw error;
+  }
 }
 
-async function fetchSummitWeather(id, lat, lon) {
+async function fetchSummitWeather(id, lat, lon, elevation) {
   const box = document.getElementById(`weather-${id}`);
   if (!box) return;
+
   box.replaceChildren();
+
   const loading = document.createElement('span');
   loading.className = 'text-muted';
   loading.textContent = 'Loading summit forecast...';
   box.appendChild(loading);
 
   try {
-    const data = await getSummitWeather(lat, lon);
-    const temperature = data.daily.temperature_2m_max[0];
-    const rain = data.daily.precipitation_sum[0];
-    const wind = data.daily.windspeed_10m_max[0];
-    if (temperature == null || rain == null || wind == null) throw new Error('No forecast data is available');
+    const data = await getSummitWeather(lat, lon, elevation);
 
-    const status = rain > 1.5 ? 'Wet Conditions' : wind > 35 ? 'Windy Ridge' : 'Clear Hike';
-    box.replaceChildren();
+    const current = data.current;
     const summary = document.createElement('span');
-    summary.append(document.createElement('strong'));
-    summary.firstElementChild.textContent = 'Now: ';
-    summary.append(`${Math.round(temperature)}°C • Wind ${Math.round(wind)} km/h`);
+
+    summary.innerHTML =
+      `<strong>Now: </strong>` +
+      `${Math.round(current.temperature_2m)}°C ` +
+      `· Feels ${Math.round(current.apparent_temperature)}°C ` +
+      `· Wind ${Math.round(current.wind_speed_10m)} km/h ` +
+      `· Gusts ${Math.round(current.wind_gusts_10m ?? 0)} km/h`;
+
     const condition = document.createElement('span');
     condition.className = 'fw-semibold text-secondary';
-    condition.textContent = status;
-    box.append(summary, condition);
+    condition.textContent =
+      current.weather_code === 0
+        ? 'Clear'
+        : current.precipitation > 0
+          ? 'Rain/Snow'
+          : 'Summit conditions variable';
+
+    box.replaceChildren(summary, condition);
   } catch (error) {
     console.error(error);
     box.replaceChildren();
+
     const unavailable = document.createElement('span');
     unavailable.className = 'text-danger';
     unavailable.textContent = 'Weather unavailable';
     box.appendChild(unavailable);
   }
 }
-
 async function suggestBestUnclimbedPeak() {
   const dateInput = document.getElementById('freeDateInput');
   const countySelect = document.getElementById('recommenderCounty');
