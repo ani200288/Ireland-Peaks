@@ -119,22 +119,7 @@
     void loadWeather(peak);
     if (currentUser()) await loadSavedDetails(peak);
   }
-
-  async function loadWeather(peak) {
-    const target = modal._element.querySelector('#peakDetailsWeather');
-    try {
-      const parameters = new URLSearchParams({ latitude: String(peak.lat), longitude: String(peak.lon), current: 'temperature_2m,apparent_temperature,precipitation,wind_speed_10m,weather_code', timezone: 'Europe/Dublin' });
-      const response = await fetch(`https://api.open-meteo.com/v1/forecast?${parameters}`);
-      if (!response.ok) throw new Error('Summit forecast is unavailable right now.');
-      const data = await response.json();
-      if (!data.current) throw new Error('No current forecast is available.');
-      const weather = data.current;
-      target.textContent = `${Math.round(weather.temperature_2m)}°C (feels like ${Math.round(weather.apparent_temperature)}°C) · Wind ${Math.round(weather.wind_speed_10m)} km/h · Rain ${weather.precipitation} mm · ${weatherCodeLabel(weather.weather_code)}`;
-    } catch (error) {
-      target.textContent = error.message || 'Could not load summit forecast.';
-    }
-  }
-
+  
   async function loadWeather(peak) {
     const target = modal._element.querySelector('#peakDetailsWeather');
     if (!Number.isFinite(peak.lat) || !Number.isFinite(peak.lon)) {
