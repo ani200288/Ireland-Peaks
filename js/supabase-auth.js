@@ -10,7 +10,6 @@
   let client = null;
   let authModal = null;
   let applyingRemoteState = false;
-  let persistTimer = null;
   let persistQueue = Promise.resolve();
 
   function readLocalClimbs() {
@@ -124,46 +123,44 @@
     return (data || []).map(row => row.peak_name).filter(name => typeof name === 'string');
   }
 
-  function queueProgressSave() {
+  // Persist the latest full state immediately after a local progress update.
+  // Queue requests so rapid clicks cannot let an older snapshot overwrite a newer one.
+  function syncProgressNow() {
     if (!client || !currentUser || applyingRemoteState) return;
-    clearTimeout(persistTimer);
-    persistTimer = setTimeout(() => {
-      const userId = currentUser?.id;
-      if (!userId) return;
-      const desired = readLocalClimbs();
-      persistQueue = persistQueue
-        .then(async () => {
-          if (!client || currentUser?.id !== userId) return;
-          if (desired.length) {
-            const rows = desired.map(peak_name => ({ user_id: userId, peak_name }));
-            const { error } = await client.from('climbed_peaks').upsert(rows, { onConflict: 'user_id,peak_name' });
-            if (error) throw error;
-          }
-          const remote = await fetchRemoteClimbs(userId);
-          const obsolete = remote.filter(name => !desired.includes(name));
-          for (const name of obsolete) {
-            const { error } = await client.from('climbed_peaks').delete().eq('user_id', userId).eq('peak_name', name);
-            if (error) throw error;
-          }
-        })
-        .catch(error => console.error('Could not sync climbed peaks to your account:', error));
-    }, 250);
+    const userId = currentUser.id;
+    const desired = readLocalClimbs();
+    persistQueue = persistQueue.then(async () => {
+      if (!client || currentUser?.id !== userId) return;
+      if (desired.length) {
+        const rows = desired.map(peak_name => ({ user_id: userId, peak_name }));
+        const { error } = await client.from('climbed_peaks').upsert(rows, { onConflict: 'user_id,peak_name' });
+        if (error) throw error;
+      }
+      const remote = await fetchRemoteClimbs(userId);
+      const obsolete = remote.filter(name => !desired.includes(name));
+      if (obsolete.length) {
+        const { error } = await client.from('climbed_peaks').delete().eq('user_id', userId).in('peak_name', obsolete);
+        if (error) throw error;
+      }
+    }).catch(error => {
+      console.error('Could not sync climbed peaks to your account:', error);
+      window.dispatchEvent(new CustomEvent('peaklog:sync-error', { detail: { error } }));
+    });
   }
 
-  // App progress is stored locally so it remains immediate and usable offline.
-  // Intercept writes to the app's single progress key to synchronize same-tab changes.
+  // The app writes this key on every climb/undo action. Trigger database
+  // synchronization from that same write rather than waiting on a debounce timer.
   const nativeSetItem = Storage.prototype.setItem;
   Storage.prototype.setItem = function (key, value) {
     const result = nativeSetItem.call(this, key, value);
-    if (this === window.localStorage && key === STORAGE_KEY) queueProgressSave();
+    if (this === window.localStorage && key === STORAGE_KEY) syncProgressNow();
     return result;
   };
 
   async function hydrateProgress(userId) {
     const localNames = readLocalClimbs();
     const remoteNames = await fetchRemoteClimbs(userId);
-    // Merge rather than overwrite: an empty/new account row set must not erase
-    // climbs the user has already logged in this browser.
+    // Preserve this browser's climbs while adding the account's stored climbs.
     const merged = [...new Set([...remoteNames, ...localNames])];
     applyingRemoteState = true;
     try {
@@ -172,7 +169,7 @@
     } finally {
       applyingRemoteState = false;
     }
-    if (merged.length !== remoteNames.length) queueProgressSave();
+    if (merged.length !== remoteNames.length) syncProgressNow();
   }
 
   document.getElementById('accountForm')?.addEventListener('submit', async event => {
