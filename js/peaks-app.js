@@ -247,6 +247,9 @@ function renderPeakCards(peaks) {
 
     const card = document.createElement('div');
     card.className = `peak-card ${isClimbed ? 'is-climbed' : ''}`;
+    card.dataset.latitude = String(peak.lat);
+    card.dataset.longitude = String(peak.lon);
+    card.dataset.peakId = String(peak.id);
 
     const information = document.createElement('div');
     const headingRow = document.createElement('div');
