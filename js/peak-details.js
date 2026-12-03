@@ -373,14 +373,15 @@
       }
 
       const name = heading.textContent.trim();
+      const name = heading.textContent.trim();
       const peak = {
         name,
         height: Number.parseInt(card.querySelector('.peak-elevation')?.textContent, 10),
         county: regionText,
-        difficulty: card.querySelector('.text-muted.fw-semibold')?.textContent.replace('Arderin List • ', '') || 'Peak',
+        difficulty: card.querySelector('.text-muted.fw-semibold')?.textContent.replace('Arderin List • ', '') || 'Peak', 
         id: Number(card.querySelector('[id^="weather-"]')?.id.replace('weather-', '')) || 0,
-        lat: undefined,
-        lon: undefined
+        lat: Number.parseFloat(card.dataset.latitude),
+        lon: Number.parseFloat(card.dataset.longitude)
       };
 
       card.classList.add('peak-card-clickable');
