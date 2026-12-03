@@ -135,6 +135,79 @@
     }
   }
 
+  async function loadWeather(peak) {
+    const target = modal._element.querySelector('#peakDetailsWeather');
+    if (!Number.isFinite(peak.lat) || !Number.isFinite(peak.lon)) {
+    target.textContent = 'Summit coordinates unavailable.';
+    return;
+  }
+    try {
+    const parameters = new URLSearchParams({
+      latitude: String(peak.lat),
+      longitude: String(peak.lon),
+      elevation: String(peak.height),
+      current:
+        'temperature_2m,apparent_temperature,precipitation,rain,' +
+        'snowfall,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m',
+      hourly:
+        'temperature_2m,apparent_temperature,precipitation_probability,' +
+        'precipitation,rain,snowfall,weather_code,wind_speed_10m,wind_gusts_10m',
+      forecast_days: '7',
+      timezone: 'Europe/Dublin',
+      temperature_unit: 'celsius',
+      wind_speed_unit: 'kmh',
+      precipitation_unit: 'mm'
+    });
+
+    const response = await fetch(
+      `https://api.open-meteo.com/v1/forecast?${parameters}`
+    );
+
+    if (!response.ok) {
+      throw new Error('Summit forecast is unavailable right now.');
+    }
+
+    const data = await response.json();
+
+    if (!data.current) {
+      throw new Error('No current forecast is available.');
+    }
+
+    const current = data.current;
+    const now = new Date();
+    let hourlyIndex = 0;
+
+    if (data.hourly?.time) {
+      hourlyIndex = data.hourly.time.findIndex(time => {
+        const hourlyTime = new Date(time);
+        return hourlyTime >= now;
+      });
+
+      if (hourlyIndex < 0) hourlyIndex = 0;
+    }
+
+    const rainProbability =
+      data.hourly?.precipitation_probability?.[hourlyIndex];
+
+    const rainProbabilityText =
+      rainProbability == null ? '' : ` · Rain chance ${rainProbability}%`;
+
+    target.innerHTML = `
+      <strong>${weatherCodeLabel(current.weather_code)}</strong>
+      · ${Math.round(current.temperature_2m)}°C
+      (feels like ${Math.round(current.apparent_temperature)}°C)
+      · Wind ${Math.round(current.wind_speed_10m)} km/h
+      · Gusts ${Math.round(current.wind_gusts_10m ?? 0)} km/h
+      · Rain ${Number(current.rain ?? current.precipitation ?? 0).toFixed(1)} mm
+      ${rainProbabilityText}
+      · Cloud ${Math.round(current.cloud_cover ?? 0)}%
+    `;
+  }  catch (error) {
+     target.textContent =
+     error.message || 'Could not load summit forecast.';
+  }
+}
+
   function weatherCodeLabel(code) {
     if (code === 0) return 'Clear';
     if ([1, 2, 3].includes(code)) return 'Partly cloudy';
