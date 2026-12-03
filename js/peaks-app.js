@@ -589,7 +589,7 @@ async function suggestBestUnclimbedPeak() {
   let bestScore = Infinity;
   await Promise.all(sample.map(async peak => {
     try {
-      const data = await getSummitWeather(peak.lat, peak.lon);
+      const data = await getSummitWeather(peak.lat, peak.lon, peak.height);
       const dayIndex = data.daily.time.indexOf(dateVal);
       if (dayIndex === -1) return;
       const rain = data.daily.precipitation_sum[dayIndex];
