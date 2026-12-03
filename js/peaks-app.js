@@ -593,7 +593,9 @@ async function suggestBestUnclimbedPeak() {
       const dayIndex = data.daily.time.indexOf(dateVal);
       if (dayIndex === -1) return;
       const rain = data.daily.precipitation_sum[dayIndex];
-      const wind = data.daily.windspeed_10m_max[dayIndex];
+      const wind = data.daily.wind_speed_10m_max[dayIndex];
+      const gust = data.daily.wind_gusts_10m_max[dayIndex];
+      const rainProbability = data.daily.precipitation_probability_max?.[dayIndex];
       const temperature = data.daily.temperature_2m_max[dayIndex];
       if (rain == null || wind == null || temperature == null) return;
       const score = rain * 2 + wind * 1.5 - temperature * 0.5;
