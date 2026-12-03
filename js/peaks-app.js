@@ -304,7 +304,7 @@ function renderPeakCards(peaks) {
     weatherButton.type = 'button';
     weatherButton.className = 'btn btn-alpine w-100';
     weatherButton.textContent = 'Current Forecast';
-    weatherButton.addEventListener('click', () => fetchSummitWeather(peak.id, peak.lat, peak.lon));
+    weatherButton.addEventListener('click', () => fetchSummitWeather(peak.id, peak.lat, peak.lon, peak.height));
     weatherColumn.appendChild(weatherButton);
 
     buttonRow.append(climbedColumn, weatherColumn);
